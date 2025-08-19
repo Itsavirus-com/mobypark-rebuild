@@ -1,0 +1,186 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  # Authentication Service
+  - name: auth-service
+    url: http://auth-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+    routes:
+      - name: auth-routes
+        paths: ["/api/v1/auth"]
+        strip_path: false
+
+  # Booking Service
+  - name: booking-service
+    url: http://booking-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: jwt
+        config:
+          secret_is_base64: false
+          key_claim_name: sub
+    routes:
+      - name: booking-routes
+        paths: ["/api/v1/bookings"]
+        strip_path: false
+
+  # Payment Service
+  - name: payment-service
+    url: http://payment-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: jwt
+        config:
+          secret_is_base64: false
+          key_claim_name: sub
+    routes:
+      - name: payment-routes
+        paths: ["/api/v1/payments"]
+        strip_path: false
+      - name: payment-webhook-routes
+        paths: ["/api/v1/webhooks"]
+        strip_path: false
+
+  # Parking Service
+  - name: parking-service
+    url: http://parking-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: rate-limiting
+        config:
+          minute: 100
+          hour: 1000
+    routes:
+      - name: parking-public-routes
+        paths: ["/api/v1/parkings/search"]
+        strip_path: false
+      - name: parking-auth-routes
+        paths: ["/api/v1/parkings"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              secret_is_base64: false
+              key_claim_name: sub
+
+  # Provider Service
+  - name: provider-service
+    url: http://provider-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: jwt
+        config:
+          secret_is_base64: false
+          key_claim_name: sub
+    routes:
+      - name: provider-routes
+        paths: ["/api/v1/providers"]
+        strip_path: false
+
+  # Notification Service
+  - name: notification-service
+    url: http://notification-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: jwt
+        config:
+          secret_is_base64: false
+          key_claim_name: sub
+    routes:
+      - name: notification-routes
+        paths: ["/api/v1/notifications"]
+        strip_path: false
+
+  # User Service
+  - name: user-service
+    url: http://user-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: jwt
+        config:
+          secret_is_base64: false
+          key_claim_name: sub
+    routes:
+      - name: user-routes
+        paths: ["/api/v1/users"]
+        strip_path: false
+
+  # GraphQL Gateway
+  - name: graphql-gateway
+    url: http://auth-service:8000
+    routes:
+      - name: graphql-routes
+        paths: ["/graphql"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              secret_is_base64: false
+              key_claim_name: sub
+
+  # Reseller API
+  - name: reseller-api
+    url: http://booking-service:8000
+    plugins:
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+          headers: ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"]
+      - name: key-auth
+        config:
+          key_names: ["X-API-Key"]
+      - name: rate-limiting
+        config:
+          minute: 60
+          hour: 1000
+    routes:
+      - name: reseller-routes
+        paths: ["/api/v1/reseller"]
+        strip_path: false
+
+plugins:
+  - name: prometheus
+    config:
+      per_consumer: true
+
+consumers:
+  - username: reseller-test
+    keyauth_credentials:
+      - key: test-api-key-123
+
+jwt_secrets:
+  - consumer: auth-service
+    algorithm: HS256
+    key: jwt-secret-key
+    secret: your-256-bit-secret

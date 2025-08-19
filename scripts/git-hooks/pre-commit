@@ -1,0 +1,124 @@
+#!/bin/sh
+# Mobypark pre-commit hook
+
+set -e
+
+echo "🔍 Running pre-commit checks..."
+
+# Check if we're in the right directory
+if [ ! -f "docker-compose.yml" ]; then
+    echo "❌ Error: Run this from the project root directory"
+    exit 1
+fi
+
+# Function to check if Docker is running
+check_docker() {
+    if ! docker info > /dev/null 2>&1; then
+        echo "❌ Docker is not running. Please start Docker and try again."
+        exit 1
+    fi
+}
+
+# Function to run checks in specific service
+run_service_checks() {
+    local service=$1
+    local service_dir="services/$service"
+    
+    if [ -d "$service_dir" ]; then
+        echo "  ✓ Checking $service..."
+        
+        # Run PHP CS Fixer
+        docker-compose run --rm --no-deps $service composer run pint --dry-run || {
+            echo "❌ Code style issues found in $service. Run 'make lint' to fix."
+            exit 1
+        }
+        
+        # Run PHPStan
+        docker-compose run --rm --no-deps $service composer run phpstan || {
+            echo "❌ Static analysis issues found in $service."
+            exit 1
+        }
+        
+        # Run tests
+        docker-compose run --rm --no-deps $service php artisan test || {
+            echo "❌ Tests failed in $service."
+            exit 1
+        }
+    fi
+}
+
+# Function to run frontend checks
+run_frontend_checks() {
+    local app=$1
+    local app_dir="frontend/$app"
+    
+    if [ -d "$app_dir" ]; then
+        echo "  ✓ Checking $app..."
+        
+        # Type checking
+        docker-compose run --rm --no-deps $app npm run type-check || {
+            echo "❌ TypeScript type errors found in $app."
+            exit 1
+        }
+        
+        # Linting
+        docker-compose run --rm --no-deps $app npm run lint || {
+            echo "❌ ESLint issues found in $app."
+            exit 1
+        }
+        
+        # Tests
+        docker-compose run --rm --no-deps $app npm test || {
+            echo "❌ Tests failed in $app."
+            exit 1
+        }
+    fi
+}
+
+# Check Docker
+check_docker
+
+# Get list of changed files
+changed_files=$(git diff --cached --name-only)
+
+# Check if any PHP files changed
+if echo "$changed_files" | grep -q "\.php$"; then
+    echo "📝 PHP files changed, running backend checks..."
+    
+    # Check each service
+    for service in auth-service booking-service payment-service parking-service provider-service notification-service user-service; do
+        if echo "$changed_files" | grep -q "services/$service/"; then
+            run_service_checks $service
+        fi
+    done
+fi
+
+# Check if any TypeScript/JavaScript files changed
+if echo "$changed_files" | grep -E "\.(ts|tsx|js|jsx)$"; then
+    echo "📝 Frontend files changed, running frontend checks..."
+    
+    # Check each frontend app
+    for app in customer-web admin-dashboard; do
+        if echo "$changed_files" | grep -q "frontend/$app/"; then
+            run_frontend_checks $app
+        fi
+    done
+fi
+
+# Check if Docker files changed
+if echo "$changed_files" | grep -E "(docker-compose|Dockerfile)"; then
+    echo "🐳 Docker files changed, validating..."
+    docker-compose config || {
+        echo "❌ docker-compose.yml validation failed."
+        exit 1
+    }
+fi
+
+# Check if .env.example was updated when .env files are modified
+if echo "$changed_files" | grep -q "\.env" && ! echo "$changed_files" | grep -q "\.env\.example"; then
+    echo "⚠️  Warning: .env files changed but .env.example wasn't updated."
+    echo "   Consider updating .env.example if you added new variables."
+fi
+
+echo "✅ All pre-commit checks passed!"
+exit 0

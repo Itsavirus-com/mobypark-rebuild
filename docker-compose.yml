@@ -1,0 +1,385 @@
+version: "3.8"
+
+services:
+  # =============================================================================
+  # Databases & Storage
+  # =============================================================================
+  postgres:
+    image: postgis/postgis:15-3.4-alpine
+    container_name: mobypark-postgres
+    environment:
+      POSTGRES_DB: mobypark
+      POSTGRES_USER: mobypark
+      POSTGRES_PASSWORD: secret
+      POSTGRES_MULTIPLE_DATABASES: "auth_service,booking_service,payment_service,parking_service,provider_service,notification_service,user_service"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mobypark"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mobypark-redis
+    command: redis-server --appendonly yes --requirepass secret
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: mobypark-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: mobypark
+      RABBITMQ_DEFAULT_PASS: secret
+      RABBITMQ_DEFAULT_VHOST: mobypark
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 30s
+      retries: 3
+
+  # =============================================================================
+  # API Gateway
+  # =============================================================================
+  kong:
+    image: kong:3.4-alpine
+    container_name: mobypark-kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+    ports:
+      - "8000:8000"  # Proxy
+      - "8001:8001"  # Admin API
+    volumes:
+      - ./gateway/kong:/kong/declarative
+    networks:
+      - mobypark-network
+    depends_on:
+      - auth-service
+      - booking-service
+      - payment-service
+      - parking-service
+
+  # =============================================================================
+  # Microservices
+  # =============================================================================
+  auth-service:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-auth-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=auth_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+    ports:
+      - "8081:8000"
+    volumes:
+      - ./services/auth-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  booking-service:
+    build:
+      context: ./services/booking-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-booking-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=booking_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+    ports:
+      - "8082:8000"
+    volumes:
+      - ./services/booking-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payment-service:
+    build:
+      context: ./services/payment-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-payment-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=payment_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+      - ADYEN_ENVIRONMENT=test
+      - ADYEN_API_KEY=test_api_key
+      - ADYEN_MERCHANT_ACCOUNT=test_merchant
+    ports:
+      - "8083:8000"
+    volumes:
+      - ./services/payment-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  parking-service:
+    build:
+      context: ./services/parking-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-parking-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=parking_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+    ports:
+      - "8084:8000"
+    volumes:
+      - ./services/parking-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  provider-service:
+    build:
+      context: ./services/provider-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-provider-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=provider_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+    ports:
+      - "8085:8000"
+    volumes:
+      - ./services/provider-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-notification-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=notification_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+      - POSTMARK_API_KEY=test_postmark_key
+      - VONAGE_API_KEY=test_vonage_key
+      - VONAGE_API_SECRET=test_vonage_secret
+    ports:
+      - "8086:8000"
+    volumes:
+      - ./services/notification-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-user-service
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=postgres
+      - DB_DATABASE=user_service
+      - DB_USERNAME=mobypark
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=secret
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USER=mobypark
+      - RABBITMQ_PASS=secret
+    ports:
+      - "8087:8000"
+    volumes:
+      - ./services/user-service:/var/www/html
+      - /var/www/html/vendor
+    networks:
+      - mobypark-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # =============================================================================
+  # Frontend Applications
+  # =============================================================================
+  customer-web:
+    build:
+      context: ./frontend/customer-web
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-customer-web
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/customer-web:/app
+      - /app/node_modules
+    networks:
+      - mobypark-network
+    depends_on:
+      - kong
+
+  admin-dashboard:
+    build:
+      context: ./frontend/admin-dashboard
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-admin-dashboard
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./frontend/admin-dashboard:/app
+      - /app/node_modules
+    networks:
+      - mobypark-network
+    depends_on:
+      - kong
+
+  # =============================================================================
+  # Development Tools
+  # =============================================================================
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: mobypark-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - mobypark-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+
+networks:
+  mobypark-network:
+    driver: bridge
