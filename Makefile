@@ -43,16 +43,24 @@ build: ## Build all Docker containers
 
 up: ## Start all services in background
 	@echo "Starting Mobypark services..."
-	@docker-compose up -d
-	@echo "✓ All services started"
+	@echo "⚠️  Note: First run may take several minutes to download images"
+	@echo ""
+	@echo "Starting infrastructure services first..."
+	@docker-compose -f docker-compose.infrastructure.yml up -d --remove-orphans
+	@echo "✓ Infrastructure services started"
 	@echo ""
 	@echo "Services are available at:"
-	@echo "  Customer Web:    http://localhost:3000"
-	@echo "  Admin Dashboard: http://localhost:3001"
 	@echo "  API Gateway:     http://localhost:8000"
 	@echo "  Kong Admin:      http://localhost:8001"
+	@echo "  PostgreSQL:      localhost:5432 (mobypark/secret)"
+	@echo "  Redis:           localhost:6379 (password: secret)"
 	@echo "  RabbitMQ:        http://localhost:15672 (mobypark/secret)"
 	@echo "  MailHog:         http://localhost:8025"
+
+up-infra: ## Start only infrastructure services (DB, Redis, RabbitMQ, Kong)
+	@echo "Starting infrastructure services..."
+	@docker-compose -f docker-compose.infrastructure.yml up -d
+	@echo "✓ Infrastructure services started"
 
 up-build: ## Build and start all services
 	@echo "Building and starting services..."

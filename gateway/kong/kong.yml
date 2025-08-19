@@ -178,9 +178,10 @@ consumers:
   - username: reseller-test
     keyauth_credentials:
       - key: test-api-key-123
+  - username: default-jwt-consumer
 
 jwt_secrets:
-  - consumer: auth-service
+  - consumer: default-jwt-consumer
     algorithm: HS256
     key: jwt-secret-key
     secret: your-256-bit-secret

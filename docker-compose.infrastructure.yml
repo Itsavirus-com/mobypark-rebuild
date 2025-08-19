@@ -1,0 +1,104 @@
+services:
+  # =============================================================================
+  # Databases & Storage
+  # =============================================================================
+  postgres:
+    image: postgis/postgis:15-3.4-alpine
+    container_name: mobypark-postgres
+    environment:
+      POSTGRES_DB: mobypark
+      POSTGRES_USER: mobypark
+      POSTGRES_PASSWORD: secret
+      POSTGRES_MULTIPLE_DATABASES: "auth_service,booking_service,payment_service,parking_service,provider_service,notification_service,user_service"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mobypark"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mobypark-redis
+    command: redis-server --appendonly yes --requirepass secret
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: mobypark-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: mobypark
+      RABBITMQ_DEFAULT_PASS: secret
+      RABBITMQ_DEFAULT_VHOST: mobypark
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - mobypark-network
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 30s
+      retries: 3
+
+  # =============================================================================
+  # API Gateway
+  # =============================================================================
+  kong:
+    image: kong:3.4
+    container_name: mobypark-kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+    ports:
+      - "8000:8000"  # Proxy
+      - "8001:8001"  # Admin API
+    volumes:
+      - ./gateway/kong:/kong/declarative
+    networks:
+      - mobypark-network
+
+  # =============================================================================
+  # Development Tools
+  # =============================================================================
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: mobypark-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - mobypark-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+
+networks:
+  mobypark-network:
+    driver: bridge

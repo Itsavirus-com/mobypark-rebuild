@@ -63,7 +63,7 @@ services:
   # API Gateway
   # =============================================================================
   kong:
-    image: kong:3.4-alpine
+    image: kong:3.4
     container_name: mobypark-kong
     environment:
       KONG_DATABASE: "off"
