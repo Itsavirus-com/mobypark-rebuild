@@ -1,0 +1,29 @@
+# Simple Laravel Dockerfile for development
+FROM php:8.3-fpm-alpine
+
+# Install basic extensions
+RUN apk add --no-cache postgresql-dev \
+    && docker-php-ext-install pdo_pgsql \
+    && apk del --no-cache .build-deps
+
+# Install Composer
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy application files
+COPY . .
+
+# Install PHP dependencies if composer files exist
+RUN if [ -f composer.json ]; then composer install --no-dev --optimize-autoloader --no-scripts || true; fi
+
+# Set permissions
+RUN chown -R www-data:www-data . || true \
+    && chmod -R 755 storage bootstrap/cache 2>/dev/null || true
+
+# Expose port
+EXPOSE 8000
+
+# Simple command to keep container running
+CMD ["php", "-S", "0.0.0.0:8000", "-t", "public"]

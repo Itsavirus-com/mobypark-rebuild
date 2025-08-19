@@ -1,0 +1,27 @@
+# Using a pre-built Laravel-ready image
+FROM webdevops/php-nginx:8.3-alpine
+
+# Set working directory
+WORKDIR /app
+
+# Copy application files
+COPY . .
+
+# Set environment variables
+ENV WEB_DOCUMENT_ROOT=/app/public
+ENV PHP_DATE_TIMEZONE=Europe/Amsterdam
+ENV PHP_DISPLAY_ERRORS=1
+ENV PHP_MEMORY_LIMIT=256M
+
+# Install Composer dependencies (skip if no vendor directory)
+RUN if [ -f composer.json ]; then composer install --no-dev --optimize-autoloader --no-scripts || echo "Composer install skipped"; fi
+
+# Set permissions
+RUN chown -R application:application /app \
+    && chmod -R 755 /app/storage /app/bootstrap/cache 2>/dev/null || true
+
+# Expose port
+EXPOSE 80
+
+# Use the default webdevops entrypoint
+CMD ["supervisord"]

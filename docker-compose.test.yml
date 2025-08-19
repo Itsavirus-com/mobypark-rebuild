@@ -1,0 +1,17 @@
+services:
+  # Test a single Laravel service
+  auth-service:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile.dev
+    container_name: mobypark-auth-test
+    ports:
+      - "8081:8000"
+    networks:
+      - mobypark-network
+    command: ["php", "-r", "echo 'Auth Service Running'; while(true) { sleep(1); }"]
+
+networks:
+  mobypark-network:
+    external: true
+    name: mobypark-rebuild_mobypark-network

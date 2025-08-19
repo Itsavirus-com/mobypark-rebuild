@@ -83,7 +83,7 @@ services:
       - mobypark-network
     depends_on:
       - auth-service
-      - booking-service
+      - booking-service  
       - payment-service
       - parking-service
 
@@ -93,7 +93,7 @@ services:
   auth-service:
     build:
       context: ./services/auth-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-auth-service
     environment:
       - APP_ENV=local
@@ -125,7 +125,7 @@ services:
   booking-service:
     build:
       context: ./services/booking-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-booking-service
     environment:
       - APP_ENV=local
@@ -157,7 +157,7 @@ services:
   payment-service:
     build:
       context: ./services/payment-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-payment-service
     environment:
       - APP_ENV=local
@@ -192,7 +192,7 @@ services:
   parking-service:
     build:
       context: ./services/parking-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-parking-service
     environment:
       - APP_ENV=local
@@ -224,7 +224,7 @@ services:
   provider-service:
     build:
       context: ./services/provider-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-provider-service
     environment:
       - APP_ENV=local
@@ -256,7 +256,7 @@ services:
   notification-service:
     build:
       context: ./services/notification-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-notification-service
     environment:
       - APP_ENV=local
@@ -291,7 +291,7 @@ services:
   user-service:
     build:
       context: ./services/user-service
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile.simple
     container_name: mobypark-user-service
     environment:
       - APP_ENV=local

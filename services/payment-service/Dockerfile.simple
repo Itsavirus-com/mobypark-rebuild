@@ -1,0 +1,14 @@
+# Simplest possible PHP service
+FROM php:8.3-cli-alpine
+
+# Set working directory
+WORKDIR /app
+
+# Copy server file
+COPY server.php .
+
+# Expose port
+EXPOSE 8000
+
+# Run simple PHP server
+CMD ["php", "-S", "0.0.0.0:8000", "server.php"]

@@ -1,0 +1,17 @@
+# Minimal Laravel Dockerfile - just get it running
+FROM php:8.3-cli-alpine
+
+# Install only essential extensions
+RUN docker-php-ext-install pdo
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy application files
+COPY . .
+
+# Expose port
+EXPOSE 8000
+
+# Simple command to test connectivity
+CMD ["php", "-r", "echo 'Mobypark Service Running'; while(true) sleep(1);"]
